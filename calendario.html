@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calendario de actividades</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+:root{--n:#1a2744;--g:#c9a84c}*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,sans-serif;color:var(--n);background:#fff}
+header{background:var(--n);color:#fff;text-align:center;padding:16px;border-bottom:4px solid var(--g)}
+header img{height:56px}h1{font:700 22px Georgia,serif;margin:6px 0 0}
+main{max-width:620px;margin:auto;padding:12px}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.nav h2{font:700 20px Georgia,serif;margin:0}
+button{font:inherit;background:#fff;color:var(--n);border:1px solid #cdd2de;border-radius:8px;padding:8px 14px;cursor:pointer}
+button:disabled{opacity:.3}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.grid small{color:#667}.grid button{padding:8px 0;border:0;position:relative}
+.grid .has::after{content:"";position:absolute;bottom:3px;left:calc(50% - 3px);width:6px;height:6px;border-radius:50%;background:var(--g)}
+.grid .hoy{border:2px solid var(--g)}.grid .sel{background:var(--n);color:#fff}
+h3{font:700 16px Georgia,serif;margin:18px 0 4px}
+.ac{border-left:4px solid var(--g);padding:6px 10px;margin:8px 0;background:#f6f7fa}.ac span{color:#556;font-size:14px}
+#an{background:#fff6e0;padding:10px;border-radius:8px;margin-bottom:10px;white-space:pre-line}
+</style></head><body>
+<header id="hd"><h1 id="ti">Calendario de actividades</h1><div id="su"></div></header>
+<main><div id="an" hidden></div>
+<div class="nav"><button id="pv" aria-label="Mes anterior">‹</button><h2 id="mt"></h2><button id="nx" aria-label="Mes siguiente">›</button></div>
+<div class="grid" id="gr"></div><p><button id="hoy">Hoy</button> <button id="todo">Ver todo el mes</button></p><div id="ls">Cargando…</div></main>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyAPeBr8Rw8Hw5OS0QFIBLdpgFeqaUuzzqs",authDomain:"salem-minutas.firebaseapp.com",projectId:"salem-minutas",appId:"1:509496830084:web:8865b4265d0065a3333ad1"});
+const $=i=>document.getElementById(i),p=n=>String(n).padStart(2,'0');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const MES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const ahora=new Date(),Y=ahora.getFullYear(),HOY=Y+'-'+p(ahora.getMonth()+1)+'-'+p(ahora.getDate());
+let A=[],m=ahora.getMonth(),dia=HOY;
+const del=f=>A.filter(a=>f>=a.fi&&f<=(a.ff||a.fi));
+const fecha=f=>new Date(f+'T12:00').toLocaleDateString('es-GT',{weekday:'long',day:'numeric',month:'long'});
+const card=a=>`<div class="ac"><b>${esc(a.nombre)}</b><br><span>${[a.hi?a.hi+(a.hf?' a '+a.hf:''):'',a.lugar,a.responsable,a.tipo].filter(Boolean).map(esc).join(', ')}</span></div>`;
+function pintar(){
+  $('mt').textContent=MES[m]+' '+Y;$('pv').disabled=m===0;$('nx').disabled=m===11;
+  const ini=(new Date(Y,m,1).getDay()+6)%7,n=new Date(Y,m+1,0).getDate(),pre=Y+'-'+p(m+1)+'-';
+  let h=['L','M','M','J','V','S','D'].map(d=>`<small>${d}</small>`).join('')+'<span></span>'.repeat(ini),todos='';
+  for(let d=1;d<=n;d++){const f=pre+p(d),L=del(f);h+=`<button data-f="${f}" class="${L.length?'has ':''}${f===HOY?'hoy ':''}${f===dia?'sel':''}">${d}</button>`;
+    if(!dia&&L.length)todos+=`<h3>${fecha(f)}</h3>`+L.map(card).join('');}
+  $('gr').innerHTML=h;
+  $('ls').innerHTML=dia?`<h3>${fecha(dia)}</h3>`+(del(dia).map(card).join('')||'<p>No hay actividades este día.</p>'):(todos||'<p>No hay actividades publicadas este mes.</p>');
+}
+$('gr').onclick=e=>{if(e.target.dataset.f){dia=e.target.dataset.f;pintar();}};
+$('pv').onclick=()=>{m--;dia='';pintar();};$('nx').onclick=()=>{m++;dia='';pintar();};
+$('hoy').onclick=()=>{m=ahora.getMonth();dia=HOY;pintar();};$('todo').onclick=()=>{dia='';pintar();};
+firebase.firestore().collection('cal_publico').doc('calendario').onSnapshot(s=>{
+  const d=s.data()||{};
+  A=(d.acts||[]).filter(a=>a.fi&&+a.fi.slice(0,4)<=Y&&+String(a.ff||a.fi).slice(0,4)>=Y).sort((a,b)=>(a.hi||'99').localeCompare(b.hi||'99'));
+  if(d.titulo)$('ti').textContent=document.title=d.titulo;
+  $('su').textContent=d.subtitulo||'';
+  if(d.navy)document.documentElement.style.setProperty('--n',d.navy);
+  if(d.gold)document.documentElement.style.setProperty('--g',d.gold);
+  if(!$('lo')){const i=new Image();i.id='lo';i.alt='';i.onerror=()=>i.remove();i.src=d.logoData||'logo.png';$('hd').prepend(i);}
+  $('an').textContent=typeof d.anuncio==='string'?d.anuncio:(d.anuncio&&d.anuncio.texto)||'';$('an').hidden=!$('an').textContent;
+  pintar();
+},()=>{$('ls').textContent='No se pudo cargar el calendario. Revisa tu conexión e intenta de nuevo.';});
+</script></body></html>
